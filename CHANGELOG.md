@@ -1,3 +1,12 @@
+## 1.3
+- Updated to Foundry V13. This version no longer runs on V12.
+- A grenade still goes off when nobody is in the blast: the explosion plays and the template is cleared.
+- Cyberware grenade and rocket launchers (like the Popup Grenade Launcher) and underbarrel launchers now get a fire button in the Fight tab.
+- Fixed custom grenade code gaining extra indentation every time the code editor was saved.
+- Fixed the damage details line being cut off in the chat sidebar.
+- Opening the resistance dialog twice for the same blast brings the open one to the front.
+- If the system's roll card cannot be loaded, the reason is now written to the console.
+
 ## 1.2
 
 ### Fixes

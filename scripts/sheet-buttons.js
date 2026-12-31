@@ -1,9 +1,14 @@
 import { throwGrenade, fireFromLauncher, isLauncher } from "./throw.js";
-import { esc } from "./utils.js";
+
+const isGrenade = (item) => item?.type === "ammo" && item.system.variety === "grenade";
 
 function makeButton(itemId, title, onClick, extraClass = "") {
-    const button = $(`<a class="item-action grenade-throw-button ${extraClass}" data-item-id="${esc(itemId)}" title="${esc(title)}"><i class="fas fa-bomb"></i></a>`);
-    button.on("click", async (event) => {
+    const button = document.createElement("a");
+    button.className = `item-action grenade-throw-button ${extraClass}`.trim();
+    button.dataset.itemId = itemId;
+    button.title = title;
+    button.innerHTML = `<i class="fas fa-bomb"></i>`;
+    button.addEventListener("click", async (event) => {
         event.preventDefault();
         event.stopPropagation();
         await onClick();
@@ -11,45 +16,60 @@ function makeButton(itemId, title, onClick, extraClass = "") {
     return button;
 }
 
-const isGrenade = (item) => item?.type === "ammo" && item.system.variety === "grenade";
-
-function addLauncherButtons(app, html) {
-    html.find("div.item.weapon-grid").each((i, el) => {
-        const weaponDiv = $(el);
-        const weapon = app.actor.items.get(weaponDiv.data("item-id"));
-        if (!isLauncher(weapon) || weaponDiv.find(".grenade-throw-button").length) return;
-        weaponDiv.find(".weapon-name").append(
-            makeButton(weapon.id, `Fire ${weapon.name}`, () => fireFromLauncher(app.actor, weapon.id), "mmg-launcher-button")
-        );
-    });
+function findRows(container, itemId, prefix = "") {
+    const selector = `[data-item-id="${CSS.escape(itemId)}"]`;
+    return [...container.querySelectorAll(`${prefix}${selector}`)]
+        .filter((el) => !el.classList.contains("grenade-throw-button") && !el.parentElement.closest(selector));
 }
 
-function addGearButtons(app, html) {
-    const gearTab = html.find('.tab[data-tab="gear"]');
-    gearTab.find('.item[data-item-category="ammo"]').each((i, el) => {
-        const row = $(el);
-        const item = app.actor.items.get(row.data("item-id"));
-        if (!isGrenade(item) || row.find(".grenade-throw-button").length) return;
-        const button = makeButton(item.id, `Throw ${item.name}`, () => throwGrenade(app.actor, item.id));
-        const actions = row.find(".gear-actions");
-        const split = actions.find('[data-action-type="split"]');
-        if (split.length) split.after(button);
-        else actions.prepend(button);
-    });
+const hasButton = (el) => !!el.querySelector(".grenade-throw-button");
+const iconLink = (row, icon) => row.querySelector(`.${icon}`)?.closest("a, button") ?? null;
+
+function addLauncherButtons(app, root) {
+    for (const weapon of app.actor.items.filter(isLauncher)) {
+        let rows = findRows(root, weapon.id, ".weapon-grid");
+        const fightTab = root.querySelector('.tab[data-tab="fight"]');
+        if (!rows.length && fightTab) rows = findRows(fightTab, weapon.id);
+        for (const row of rows) {
+            if (hasButton(row)) continue;
+            const button = makeButton(weapon.id, `Fire ${weapon.name}`, () => fireFromLauncher(app.actor, weapon.id), "mmg-launcher-button");
+            (row.querySelector(".weapon-name") ?? row.querySelector(".item-name") ?? row).append(button);
+        }
+    }
 }
 
-function addMookButtons(app, html) {
-    const specialList = html.find(".mook-special-list");
+function addGearButtons(app, gearTab) {
     for (const item of app.actor.items.filter(isGrenade)) {
-        if (html.find(`.grenade-throw-button[data-item-id="${item.id}"]`).length) continue;
-        const link = specialList.find(`a[data-item-id="${item.id}"]`);
-        if (link.length) link.after(makeButton(item.id, `Throw ${item.name}`, () => throwGrenade(app.actor, item.id), "mmg-mook-button"));
+        for (const row of findRows(gearTab, item.id)) {
+            if (hasButton(row)) continue;
+            const button = makeButton(item.id, `Throw ${item.name}`, () => throwGrenade(app.actor, item.id));
+            const split = iconLink(row, "fa-scissors");
+            const actions = row.querySelector(".gear-actions");
+            const trash = iconLink(row, "fa-trash-can") ?? iconLink(row, "fa-trash");
+            if (split) split.after(button);
+            else if (actions) actions.prepend(button);
+            else if (trash) trash.before(button);
+            else row.append(button);
+        }
+    }
+}
+
+function addMookButtons(app, list) {
+    for (const item of app.actor.items.filter(isGrenade)) {
+        if (list.querySelector(`.grenade-throw-button[data-item-id="${CSS.escape(item.id)}"]`)) continue;
+        const [link] = findRows(list, item.id);
+        link?.after(makeButton(item.id, `Throw ${item.name}`, () => throwGrenade(app.actor, item.id), "mmg-mook-button"));
     }
 }
 
 export function onRenderActorSheet(app, html) {
     if (!app.actor?.isOwner) return;
-    if (html.find(".mook-special-list").length) addMookButtons(app, html);
-    else if (html.find('.tab[data-tab="gear"]').length) addGearButtons(app, html);
-    addLauncherButtons(app, html);
+    const root = html instanceof HTMLElement ? html : html?.[0];
+    if (!root) return;
+    const mookList = root.querySelector(".mook-special-list");
+    const gearTab = root.querySelector('.tab[data-tab="gear"]');
+    if (mookList) addMookButtons(app, mookList);
+    else if (app.actor.type === "mook") addMookButtons(app, root);
+    else if (gearTab) addGearButtons(app, gearTab);
+    addLauncherButtons(app, root);
 }

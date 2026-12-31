@@ -90,7 +90,7 @@ export async function createSmokeTiles(templates) {
             texture: { src: fx.smokeAnimation, scaleX: fx.smokeScale || 1, scaleY: fx.smokeScale || 1 },
             alpha: 0.6,
             elevation: 5,
-            occlusion: { alpha: 1, mode: CONST.TILE_OCCLUSION_MODES.NONE },
+            occlusion: { alpha: 1, mode: CONST.OCCLUSION_MODES.NONE },
             video: { loop: true, autoplay: true, volume: 0 },
             flags: {
                 [MODULE_ID]: {
@@ -117,7 +117,7 @@ export async function deleteModuleTiles(messageId) {
 export function findStatusEffectId(name) {
     const lower = name.toLowerCase();
     const match = (v) => typeof v === "string" && (v.toLowerCase() === lower || game.i18n.localize(v).toLowerCase() === lower);
-    const effect = CONFIG.statusEffects.find((e) => e.id === name || match(e.name) || match(e.label));
+    const effect = CONFIG.statusEffects.find((e) => e.id === name || match(e.name));
     return effect?.id ?? null;
 }
 

@@ -1,5 +1,5 @@
 import { GRENADE_TYPES } from "./constants.js";
-import { getFlags } from "./utils.js";
+import { getFlags, delegate } from "./utils.js";
 import { placeTemplateForMessage } from "./placement.js";
 import { rollDamage, announceEffect, applyDamageFromMessage, applyAcid } from "./damage.js";
 import { resolveResistance } from "./resistance.js";
@@ -8,10 +8,14 @@ import { runAsGM } from "./socket.js";
 const GM_ACTIONS = new Set(["gm-apply"]);
 
 function setButton(html, action, { disabled, label } = {}) {
-    const btn = html.find(`[data-mmg-action="${action}"]`);
-    if (!btn.length) return;
-    if (disabled !== undefined) btn.prop("disabled", disabled).toggleClass("disabled", disabled);
-    if (label) btn.find(".mmg-label").text(label);
+    for (const btn of html.querySelectorAll(`[data-mmg-action="${action}"]`)) {
+        if (disabled !== undefined) {
+            btn.disabled = disabled;
+            btn.classList.toggle("disabled", disabled);
+        }
+        const text = btn.querySelector(".mmg-label");
+        if (label && text) text.textContent = label;
+    }
 }
 
 function applyState(html, flags) {
@@ -25,53 +29,53 @@ function applyState(html, flags) {
         if (state.detonated) setButton(html, "activate-special", { disabled: true, label: "✓ Effect Activated" });
         if (cfg?.mode === "smoke" && state.smokeActive) setButton(html, "activate-smoke", { disabled: true, label: "✓ Smoke Active" });
         const showClear = (cfg?.mode === "smoke" && state.smokeActive) || (cfg?.mode === "special" && state.detonated && !state.smokeCleared);
-        html.find(".mmg-when-active").toggleClass("mmg-hide", !showClear);
+        html.querySelectorAll(".mmg-when-active").forEach((el) => el.classList.toggle("mmg-hide", !showClear));
     }
 }
 
-function handleLegacyCard(message, html, flags) {
-    if (flags.gmOnlyCard && !game.user.isGM) html.addClass("mmg-hide");
-    html.find("button[data-action], .grenade-apply-damage-btn, .grenade-apply-resistance-btn")
-        .prop("disabled", true)
-        .addClass("disabled")
-        .attr("title", "Created by an older version of Better Grenades. Throw again to use the new card.");
+function handleLegacyCard(html, flags) {
+    if (flags.gmOnlyCard && !game.user.isGM) html.classList.add("mmg-hide");
+    for (const btn of html.querySelectorAll("button[data-action], .grenade-apply-damage-btn, .grenade-apply-resistance-btn")) {
+        btn.disabled = true;
+        btn.classList.add("disabled");
+        btn.title = "Created by an older version of Better Grenades. Throw again to use the new card.";
+    }
 }
 
 export function onRenderChatMessage(message, html) {
     const flags = getFlags(message);
     if (!flags.kind) {
-        if (flags.isGrenadeCard || flags.isGMDamageCard || flags.isGMResistanceCard || flags.gmOnlyCard) handleLegacyCard(message, html, flags);
+        if (flags.isGrenadeCard || flags.isGMDamageCard || flags.isGMResistanceCard || flags.gmOnlyCard) handleLegacyCard(html, flags);
         return;
     }
 
     if (flags.gmOnlyCard && !game.user.isGM) {
-        html.addClass("mmg-hide");
+        html.classList.add("mmg-hide");
         return;
     }
-    if (!game.user.isGM) html.find(".mmg-gm-only").remove();
+    if (!game.user.isGM) html.querySelectorAll(".mmg-gm-only").forEach((el) => el.remove());
 
     applyState(html, flags);
 
-    html.on("click", ".grenade-dv-toggle", (ev) => {
-        ev.preventDefault();
-        const btn = $(ev.currentTarget);
-        const table = btn.siblings(".grenade-dv-table");
-        const opening = table.hasClass("mmg-hide");
-        table.toggleClass("mmg-hide", !opening);
-        btn.find("i").toggleClass("fa-chevron-down", !opening).toggleClass("fa-chevron-up", opening);
+    delegate(html, "click", ".grenade-dv-toggle", (event, button) => {
+        event.preventDefault();
+        const table = button.parentElement.querySelector(".grenade-dv-table");
+        const hidden = table.classList.toggle("mmg-hide");
+        const icon = button.querySelector("i");
+        icon.classList.toggle("fa-chevron-down", hidden);
+        icon.classList.toggle("fa-chevron-up", !hidden);
     });
 
-    html.on("click", "[data-mmg-toggle]", (ev) => {
-        ev.preventDefault();
-        html.find(`.${ev.currentTarget.dataset.mmgToggle}`).toggleClass("hide");
+    delegate(html, "click", "[data-mmg-toggle]", (event, toggle) => {
+        event.preventDefault();
+        html.querySelectorAll(`.${toggle.dataset.mmgToggle}`).forEach((el) => el.classList.toggle("hide"));
     });
 
-    html.on("click", "[data-mmg-action]", (ev) => onAction(ev, message));
+    delegate(html, "click", "[data-mmg-action]", (event, button) => onAction(event, button, message));
 }
 
-async function onAction(event, message) {
+async function onAction(event, button, message) {
     event.preventDefault();
-    const button = event.currentTarget;
     if (button.disabled || button.classList.contains("mmg-busy")) return;
     const action = button.dataset.mmgAction;
     if (GM_ACTIONS.has(action) && !game.user.isGM) return ui.notifications.error("Only the GM can do that.");

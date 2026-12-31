@@ -17,7 +17,7 @@
     </div>
 </li>
 {{/inline}}
-<form class="dialog-sheet mmg-config special-grenade-config-form" autocomplete="off">
+<div class="dialog-sheet mmg-config special-grenade-config-form">
     <div class="dialog-header flexcol">
         <div class="text-center text-small">Custom effects for grenades whose ammo type is "{{localize "CPR.global.ammo.type.special"}}". Entries match the grenade's item name. Custom code runs on the GM's client.</div>
     </div>
@@ -42,9 +42,7 @@
                     <a class="add-grenade-btn" data-tooltip="{{localize "CPR.global.generic.add"}}"><i class="fas fa-plus"></i> {{localize "CPR.global.generic.add"}}</a>
                 </div>
             </li>
-            {{#each grenades}}
-            {{> entry this}}
-            {{/each}}
+            {{#each grenades}}{{> entry this}}{{/each}}
         </ol>
     </div>
 
@@ -54,4 +52,4 @@
         <button type="button" class="cpr-dialog-button save-config-btn"><i class="fas fa-floppy-disk"></i> {{localize "CPR.settings.saveSettings"}}</button>
         <button type="button" class="cpr-dialog-button save-close-btn"><i class="fas fa-check"></i> {{localize "CPR.dialog.common.confirm"}}</button>
     </div>
-</form>
+</div>

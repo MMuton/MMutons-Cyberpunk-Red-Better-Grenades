@@ -12,6 +12,13 @@ export const skillLabel = (skill) => L(SKILL_I18N[skill], skill);
 export const statLabel = (stat) => L(`CPR.global.stats.${stat}`, String(stat).toUpperCase());
 export const dvTableLabel = (key) => L(DV_TABLES[key]?.i18n, DV_TABLES[key]?.label ?? key);
 
+export function delegate(root, type, selector, handler) {
+    root.addEventListener(type, (event) => {
+        const target = event.target.closest?.(selector);
+        if (target && root.contains(target)) handler(event, target);
+    });
+}
+
 export const log = (...args) => console.log(`${MODULE_ID} |`, ...args);
 export const warn = (...args) => console.warn(`${MODULE_ID} |`, ...args);
 
@@ -63,7 +70,7 @@ export function gmIds() {
 
 export function resolveActor(flags) {
     if (flags.actorUuid) {
-        const doc = fromUuidSync(flags.actorUuid);
+        const doc = foundry.utils.fromUuidSync(flags.actorUuid);
         if (doc) return doc;
     }
     return game.actors.get(flags.actorId) ?? null;

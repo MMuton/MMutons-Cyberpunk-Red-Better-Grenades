@@ -1,7 +1,7 @@
 import { MODULE_ID, GRENADE_TYPES, lookupDV, maxRange, SKILL_STATS } from "./constants.js";
 import { getSetting } from "./settings.js";
 import { templatesForMessage, deleteTemplates } from "./targets.js";
-import { getFlags, resolveActor, resolveToken, postCard, L, skillLabel } from "./utils.js";
+import { getFlags, resolveActor, resolveToken, postCard, L, skillLabel, warn } from "./utils.js";
 import { rollCPRd10 } from "./resistance.js";
 
 const BLAST_SQUARES = 5;
@@ -55,7 +55,6 @@ async function pickBlastLocation(templateData, { origin, dvTable }) {
     return new Promise((resolve) => {
         let lastMove = 0;
         const finish = (result, event) => {
-            try { if (event) canvas.templates._onDragLeftCancel?.(event); } catch (e) { }
             canvas.stage.off("pointermove", onMove);
             canvas.stage.off("pointerdown", onDown);
             document.removeEventListener("keydown", onKey);
@@ -63,6 +62,11 @@ async function pickBlastLocation(templateData, { origin, dvTable }) {
             canvas.templates.preview.removeChild(label);
             preview.destroy({ children: true });
             label.destroy();
+            try {
+                if (event) canvas.templates._onDragLeftCancel?.(event);
+            } catch (err) {
+                warn("Could not reset the template layer drag state", err);
+            }
             initialLayer?.activate();
             resolve(result);
         };
@@ -101,7 +105,8 @@ async function getCPRChat() {
     if (cprChatModule !== undefined) return cprChatModule;
     try {
         cprChatModule = (await import("../../../systems/cyberpunk-red-core/modules/chat/cpr-chat.js")).default ?? null;
-    } catch (e) {
+    } catch (err) {
+        warn("The system's roll card could not be loaded, so throw checks use a plain roll", err);
         cprChatModule = null;
     }
     return cprChatModule;

@@ -9,9 +9,10 @@ import { GrenadeSystem } from "./api.js";
 Hooks.once("init", () => {
     if (game.system.id !== SYSTEM_ID) return;
     registerSettings();
-    loadTemplates([TEMPLATES.throwCard, TEMPLATES.damageCard, TEMPLATES.resistanceDialog, TEMPLATES.resistanceSummary]);
+    foundry.applications.handlebars.loadTemplates([TEMPLATES.throwCard, TEMPLATES.damageCard, TEMPLATES.resistanceDialog, TEMPLATES.resistanceSummary]);
     Hooks.on("renderActorSheet", onRenderActorSheet);
-    Hooks.on("renderChatMessage", onRenderChatMessage);
+    Hooks.on("renderActorSheetV2", onRenderActorSheet);
+    Hooks.on("renderChatMessageHTML", onRenderChatMessage);
 
     window.GrenadeSystem = GrenadeSystem;
     const mod = game.modules.get(MODULE_ID);

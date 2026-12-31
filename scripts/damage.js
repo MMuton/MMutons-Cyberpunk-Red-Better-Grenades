@@ -29,6 +29,13 @@ export async function applySystemDamage(actor, { damage = 0, bonusDamage = 0, ab
     }
 }
 
+export async function detonateEmpty(message, templates, profile, grenadeName) {
+    await playDetonation(templates, profile);
+    await deleteTemplates(templates);
+    await setCardState(message, { applied: true, detonated: true });
+    ui.notifications.info(`${grenadeName} went off. Nobody was caught in the blast.`);
+}
+
 export function grenadeAblation(flags) {
     if (flags.variety === "rubber") return 0;
     const fromItem = Number(flags.ablation);
@@ -37,7 +44,7 @@ export function grenadeAblation(flags) {
 }
 
 async function postGMCard(sourceFlags, sourceMessageId, { action, titleSuffix, subtitle, stats, buttonLabel, icon, damage = 0, bonusDamage = 0, ablation = 0 }) {
-    const content = await renderTemplate(TEMPLATES.gmCard, { grenadeName: sourceFlags.grenadeName, titleSuffix, subtitle, stats, buttonLabel, icon });
+    const content = await foundry.applications.handlebars.renderTemplate(TEMPLATES.gmCard, { grenadeName: sourceFlags.grenadeName, titleSuffix, subtitle, stats, buttonLabel, icon });
     return ChatMessage.create({
         speaker: { alias: "Grenade System" },
         whisper: gmIds(),
@@ -73,7 +80,7 @@ export async function rollDamage(throwMessage) {
     const actor = resolveActor(f);
     const isResist = cfg.mode === "resist";
 
-    const content = await renderTemplate(TEMPLATES.damageCard, {
+    const content = await foundry.applications.handlebars.renderTemplate(TEMPLATES.damageCard, {
         grenadeName: f.grenadeName,
         subtitle: isResist ? `${typeLabel(f.variety)}, DV ${cfg.resist.dv} ${skillLabel(cfg.resist.skill)}` : L("CPR.global.generic.damage", "Damage"),
         subtitleEm: !isResist && f.variety !== "basic" ? typeLabel(f.variety) : "",
@@ -158,7 +165,8 @@ export async function applyDamageFromMessage(damageMessage) {
     const { templates, tokens, fallback } = resolveTargets(f.sourceMessageId);
 
     if (fallback) ui.notifications.warn("No blast template found, using your selected tokens.");
-    if (!tokens.length) return ui.notifications.warn("No tokens in the blast area (or selected).");
+    if (!tokens.length && fallback) return ui.notifications.warn("No blast template and no tokens selected.");
+    if (!tokens.length) return detonateEmpty(damageMessage, templates, cfg.effects, f.grenadeName);
 
     await playDetonation(templates, cfg.effects);
 
@@ -183,7 +191,8 @@ export async function applyAcid(gmMessage) {
     const f = getFlags(gmMessage);
     const { templates, tokens, fallback } = resolveTargets(f.sourceMessageId);
     if (fallback) ui.notifications.warn("No blast template found, using your selected tokens.");
-    if (!tokens.length) return ui.notifications.warn("No tokens in the blast area (or selected).");
+    if (!tokens.length && fallback) return ui.notifications.warn("No blast template and no tokens selected.");
+    if (!tokens.length) return detonateEmpty(gmMessage, templates, "explosion", f.grenadeName);
 
     await playDetonation(templates, "explosion");
     const ablation = f.ablation ?? 1;

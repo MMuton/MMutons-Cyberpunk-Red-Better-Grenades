@@ -22,6 +22,8 @@
 
 This module has been created to streamline and automate grenade throwing in the FVTT Cyberpunk RED system.
 
+Version 1.3 and later require Foundry VTT V13 and Cyberpunk RED - CORE v0.93 or newer. For Foundry V12, use version 1.2.
+
 ## Features
 
 * A **throw button** appears on each grenade in the Gear tab (next to Split and Delete) and in a Mook's Special Gear. Equipped **grenade and rocket launchers** get a fire button in the Fight tab. Throwing uses one grenade (and can remove the item when the last one is gone); firing a launcher uses one round from the magazine.

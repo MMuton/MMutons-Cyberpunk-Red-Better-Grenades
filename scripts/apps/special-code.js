@@ -1,24 +1,24 @@
 import { TEMPLATES } from "../constants.js";
 import { getSpecialConfigs, setSetting } from "../settings.js";
+import { delegate } from "../utils.js";
+
+const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
 const BLANK = { name: "New Grenade", color: "#FF69B4", deleteTemplate: true, tileScale: 1, code: "" };
 
-export class SpecialGrenadeCodeApplication extends FormApplication {
-    static get defaultOptions() {
-        return foundry.utils.mergeObject(super.defaultOptions, {
-            title: "Special Grenade Configuration",
-            id: "special-grenade-config",
-            template: TEMPLATES.specialConfig,
-            width: 640,
-            height: "auto",
-            closeOnSubmit: false,
-            submitOnChange: false,
-            resizable: true,
-            classes: ["mmg-app", "special-grenade-config"]
-        });
-    }
+export class SpecialGrenadeCodeApplication extends HandlebarsApplicationMixin(ApplicationV2) {
+    static DEFAULT_OPTIONS = {
+        id: "special-grenade-config",
+        classes: ["mmg-app", "special-grenade-config"],
+        window: { title: "Special Grenade Configuration", icon: "fas fa-code", resizable: true },
+        position: { width: 640, height: "auto" }
+    };
 
-    getData() {
+    static PARTS = {
+        config: { template: TEMPLATES.specialConfig }
+    };
+
+    async _prepareContext(options) {
         const grenades = Object.entries(getSpecialConfigs()).map(([name, c]) => ({
             name,
             color: c.color || BLANK.color,
@@ -36,54 +36,47 @@ export class SpecialGrenadeCodeApplication extends FormApplication {
         };
     }
 
-    activateListeners(html) {
-        super.activateListeners(html);
-        const list = html.find(".grenade-list");
+    async _onRender(context, options) {
+        await super._onRender(context, options);
+        const config = this.element.querySelector(".special-grenade-config-form");
+        const list = config.querySelector(".grenade-list");
 
-        html.find(".add-grenade-btn").on("click", () => {
-            const tpl = html.find("template.grenade-entry-template")[0];
-            const entry = $(tpl.content.firstElementChild.cloneNode(true));
+        delegate(config, "click", ".add-grenade-btn", () => {
+            const template = config.querySelector("template.grenade-entry-template");
+            const entry = template.content.firstElementChild.cloneNode(true);
             list.append(entry);
-            this._bindEntry(entry);
-            entry.find(".grenade-name").trigger("focus").trigger("select");
+            entry.querySelector(".grenade-name").select();
             this.setPosition({ height: "auto" });
         });
-
-        list.find(".grenade-entry").each((i, el) => this._bindEntry($(el)));
-
-        html.find(".save-config-btn").on("click", () => this._saveConfigs(html));
-        html.find(".save-close-btn").on("click", async () => {
-            await this._saveConfigs(html);
-            this.close();
+        delegate(config, "click", ".expand-btn", (event, button) => {
+            const section = button.closest(".grenade-entry").querySelector(".grenade-code-section");
+            section.style.display = section.style.display === "none" ? "" : "none";
+            this.setPosition({ height: "auto" });
+        });
+        delegate(config, "click", ".delete-grenade-btn", (event, button) => {
+            button.closest(".grenade-entry").remove();
+            this.setPosition({ height: "auto" });
+        });
+        delegate(config, "click", ".save-config-btn", () => this._saveConfigs());
+        delegate(config, "click", ".save-close-btn", async () => {
+            await this._saveConfigs();
+            await this.close();
         });
     }
 
-    _bindEntry(entry) {
-        entry.find(".expand-btn").on("click", () => {
-            entry.find(".grenade-code-section").slideToggle(200, () => this.setPosition({ height: "auto" }));
-        });
-        entry.find(".delete-grenade-btn").on("click", () => {
-            entry.remove();
-            this.setPosition({ height: "auto" });
-        });
-    }
-
-    async _saveConfigs(html) {
+    async _saveConfigs() {
         const configs = {};
-        html.find(".grenade-list .grenade-entry").each((i, el) => {
-            const entry = $(el);
-            const name = String(entry.find(".grenade-name").val() ?? "").trim();
-            if (!name) return;
+        for (const entry of this.element.querySelectorAll(".grenade-list .grenade-entry")) {
+            const name = entry.querySelector(".grenade-name").value.trim();
+            if (!name) continue;
             configs[name] = {
-                color: entry.find(".grenade-color").val(),
-                deleteTemplate: entry.find(".delete-template").is(":checked"),
-                tileScale: parseFloat(entry.find(".tile-scale").val()) || 1,
-                code: entry.find(".grenade-code").val()
+                color: entry.querySelector(".grenade-color").value,
+                deleteTemplate: entry.querySelector(".delete-template").checked,
+                tileScale: parseFloat(entry.querySelector(".tile-scale").value) || 1,
+                code: entry.querySelector(".grenade-code").value
             };
-        });
+        }
         await setSetting("specialGrenadeConfigs", configs);
         ui.notifications.info("Special grenade configuration saved.");
     }
-
-    async _updateObject() {}
 }

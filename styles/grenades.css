@@ -2,7 +2,7 @@
   --mmg-pc: #0b57d0;
   --mmg-npc: var(--cpr-color-red, #b90202);
 }
-html[data-cpr-theme="darkmode"] {
+html[data-cpr-theme="dark"] {
   --mmg-pc: #6ab7ff;
   --mmg-npc: #ff6b6b;
 }
@@ -47,6 +47,9 @@ html[data-cpr-theme="darkmode"] {
 
 .mmg-card .grenade-action-button {
   flex: 1;
+  height: auto;
+  min-height: 0;
+  line-height: normal;
   padding: 6px 4px;
   background-color: var(--cpr-background-chat-card-block-before);
   color: var(--cpr-text-chat-normal);
@@ -81,6 +84,9 @@ html[data-cpr-theme="darkmode"] {
   cursor: pointer;
   font-size: 10px;
   width: 100%;
+  height: auto;
+  min-height: 0;
+  line-height: normal;
   margin: 3px 0;
   opacity: 0.6;
 }
@@ -196,6 +202,8 @@ html[data-cpr-theme="darkmode"] {
   border: 0.313rem solid var(--cpr-background-border);
   padding: 0.313rem;
 }
+.mmg-config .mmg-config-tabs .tab-label { color: var(--cpr-text-tab-normal); }
+.mmg-config .tab[data-tab]:not(.active) { display: none; }
 .mmg-config .dialog-list { width: 100%; }
 .mmg-config .dialog-item { align-items: center; min-height: 1.75rem; }
 .mmg-config .dialog-item-name { flex: 0 0 40%; }

@@ -3,7 +3,14 @@ import { typeLabel, skillLabel, dvTableLabel } from "./utils.js";
 import { getSetting, getColors, getSpecialConfigs } from "./settings.js";
 
 const LAUNCHER_TYPES = new Set(["grenadeLauncher", "rocketLauncher"]);
-export const isLauncher = (item) => item?.type === "weapon" && LAUNCHER_TYPES.has(item.system.weaponType);
+
+function actsAsWeapon(item) {
+    if (item?.type === "weapon") return true;
+    if (item?.type === "cyberware") return item.system.isWeapon === true;
+    return item?.type === "itemUpgrade" && item.system.modifiers?.secondaryWeapon?.configured === true;
+}
+
+export const isLauncher = (item) => actsAsWeapon(item) && LAUNCHER_TYPES.has(item.system.weaponType);
 
 export function resolveGrenadeType(item) {
     const type = normalizeType(item.system?.type);
@@ -81,7 +88,7 @@ export async function createThrowCard(actor, item, weapon = null) {
             break;
     }
 
-    const content = await renderTemplate(TEMPLATES.throwCard, {
+    const content = await foundry.applications.handlebars.renderTemplate(TEMPLATES.throwCard, {
         actorName: token?.name ?? actor.name,
         verb: weapon ? `fires a ${weapon.name} loaded with` : "throws a",
         grenadeName: item.name,

@@ -1,8 +1,9 @@
 import { MODULE_ID, GRENADE_TYPES, TEMPLATES, SKILL_STATS, FAIL_TEXT } from "./constants.js";
 import { resolveTargets, deleteTemplates } from "./targets.js";
 import { playDetonation, applyFailEffect, hasCybereyes, hasAntiDazzle, hasLevelDamper, getEMPableItems } from "./effects.js";
-import { getFlags, isPlayerOwned, statLabel, skillLabel } from "./utils.js";
+import { getFlags, isPlayerOwned, statLabel, skillLabel, delegate } from "./utils.js";
 import { setCardState } from "./state.js";
+import { detonateEmpty } from "./damage.js";
 
 export function checkBase(actor, skillName) {
     const skill = actor.items.find((i) => i.type === "skill" && i.name === skillName);
@@ -21,83 +22,71 @@ export async function rollCPRd10() {
     return { value, label, first };
 }
 
-export class ResistanceApp extends Application {
+const { ApplicationV2, DialogV2, HandlebarsApplicationMixin } = foundry.applications.api;
+
+export class ResistanceApp extends HandlebarsApplicationMixin(ApplicationV2) {
+    static DEFAULT_OPTIONS = {
+        classes: ["mmg-app", "mmg-resistance-app"],
+        window: { icon: "fas fa-shield-virus", resizable: true },
+        position: { width: 560, height: "auto" }
+    };
+
+    static PARTS = {
+        dialog: { template: TEMPLATES.resistanceDialog }
+    };
+
     constructor(data, resolve) {
-        super();
+        super({
+            id: ResistanceApp.idFor(data),
+            window: { title: `${data.grenadeName}: Resistance Checks` }
+        });
         this.data = data;
         this._resolve = resolve;
         this.rolls = {};
     }
 
-    static get defaultOptions() {
-        return foundry.utils.mergeObject(super.defaultOptions, {
-            template: TEMPLATES.resistanceDialog,
-            classes: ["mmg-app", "mmg-resistance-app"],
-            width: 560,
-            height: "auto",
-            resizable: true
-        });
-    }
-
-    get id() {
-        return `mmg-resistance-${this.data.messageId}`;
-    }
-
-    get title() {
-        return `${this.data.grenadeName}: Resistance Checks`;
+    static idFor(data) {
+        return `mmg-resistance-${data.messageId}`;
     }
 
     static prompt(data) {
-        return new Promise((resolve) => new ResistanceApp(data, resolve).render(true));
+        const open = foundry.applications.instances.get(ResistanceApp.idFor(data));
+        if (open) {
+            open.bringToFront();
+            return Promise.resolve(null);
+        }
+        return new Promise((resolve) => new ResistanceApp(data, resolve).render({ force: true }));
     }
 
-    getData() {
+    async _prepareContext(options) {
         return this.data;
     }
 
-    activateListeners(html) {
-        super.activateListeners(html);
+    async _onRender(context, options) {
+        await super._onRender(context, options);
+        const dialog = this.element.querySelector(".mmg-resistance");
 
-        html.on("click", ".mmg-sheet-link", (ev) => {
-            ev.preventDefault();
-            const token = canvas.tokens.get(ev.currentTarget.dataset.tokenId);
-            token?.actor?.sheet?.render(true);
+        delegate(dialog, "click", ".mmg-sheet-link", (event, link) => {
+            canvas.tokens.get(link.dataset.tokenId)?.actor?.sheet?.render(true);
         });
-
-        html.on("change", ".mmg-decision", (ev) => {
-            const box = ev.currentTarget;
-            if (!box.checked) return;
-            const row = box.closest(".mmg-target-row");
-            row.querySelectorAll(".mmg-decision").forEach((other) => { if (other !== box) other.checked = false; });
-            row.classList.remove("mmg-undecided");
+        delegate(dialog, "change", ".mmg-decision", (event, box) => {
+            if (box.checked) this._setDecision(box.closest(".mmg-target-row"), box.value);
         });
-
-        html.on("click", ".mmg-roll-one", async (ev) => {
-            ev.preventDefault();
-            await this._rollRow(ev.currentTarget.closest(".mmg-target-row"));
-        });
-
-        html.find(".mmg-roll-all").on("click", async (ev) => {
-            ev.preventDefault();
-            for (const row of html[0].querySelectorAll(".mmg-target-row[data-token-id]")) {
+        delegate(dialog, "click", ".mmg-roll-one", (event, link) => this._rollRow(link.closest(".mmg-target-row")));
+        delegate(dialog, "click", ".mmg-roll-all", async () => {
+            for (const row of this._rows()) {
                 if (!this._decisionFor(row)) await this._rollRow(row);
             }
         });
+        delegate(dialog, "click", ".mmg-mark-all", (event, button) => {
+            for (const row of this._rows()) this._setDecision(row, button.dataset.mark);
+        });
+        delegate(dialog, "click", ".mmg-apply", () => this._submit());
+        delegate(dialog, "click", ".mmg-cancel", () => this.close());
+    }
 
-        html.find(".mmg-mark-all").on("click", (ev) => {
-            ev.preventDefault();
-            const which = ev.currentTarget.dataset.mark;
-            html[0].querySelectorAll(".mmg-target-row[data-token-id]").forEach((row) => this._setDecision(row, which));
-        });
-
-        html.find(".mmg-apply").on("click", (ev) => {
-            ev.preventDefault();
-            this._submit(html);
-        });
-        html.find(".mmg-cancel").on("click", (ev) => {
-            ev.preventDefault();
-            this.close();
-        });
+    _rows() {
+        return this.element.querySelectorAll(".mmg-target-row[data-token-id]");
     }
 
     _decisionFor(row) {
@@ -124,34 +113,31 @@ export class ResistanceApp extends Application {
         this._setDecision(row, passed ? "pass" : "fail");
     }
 
-    async _submit(html) {
+    async _submit() {
         const decisions = {};
         let undecided = 0;
-        html[0].querySelectorAll(".mmg-target-row[data-token-id]").forEach((row) => {
+        for (const row of this._rows()) {
             const d = this._decisionFor(row);
             decisions[row.dataset.tokenId] = d;
             if (!d) { undecided++; row.classList.add("mmg-undecided"); }
-        });
+        }
         if (undecided) {
-            const ok = await Dialog.confirm({
-                title: "Unmarked targets",
-                content: `<p>${undecided} target(s) have neither Pass nor Fail ticked. They will be skipped. Continue?</p>`
+            const ok = await DialogV2.confirm({
+                window: { title: "Unmarked targets" },
+                content: `<p>${undecided} target(s) have neither Pass nor Fail ticked. They will be skipped. Continue?</p>`,
+                rejectClose: false
             });
             if (!ok) return;
         }
-        const resolve = this._resolve;
+        this._resolve?.({ decisions, rolls: this.rolls });
         this._resolve = null;
-        resolve?.({ decisions, rolls: this.rolls });
-        await super.close();
+        await this.close();
     }
 
-    async close(options) {
-        if (this._resolve) {
-            const resolve = this._resolve;
-            this._resolve = null;
-            resolve(null);
-        }
-        return super.close(options);
+    _onClose(options) {
+        super._onClose(options);
+        this._resolve?.(null);
+        this._resolve = null;
     }
 }
 
@@ -183,7 +169,8 @@ export async function resolveResistance(message) {
 
     const { templates, tokens, fallback } = resolveTargets(sourceId);
     if (fallback) ui.notifications.warn("No blast template found, using your selected tokens.");
-    if (!tokens.length) return ui.notifications.warn("No tokens in the blast area (or selected).");
+    if (!tokens.length && fallback) return ui.notifications.warn("No blast template and no tokens selected.");
+    if (!tokens.length) return detonateEmpty(message, templates, cfg.effects, grenadeName);
 
     const damage = f.damage ?? 0;
     const targets = tokens.map((token) => {
@@ -232,7 +219,7 @@ export async function resolveResistance(message) {
         rows.push({ ...t, decision, roll: roll?.total ?? "", rollDetail: roll?.detail ?? "", effect });
     }
 
-    const content = await renderTemplate(TEMPLATES.resistanceSummary, {
+    const content = await foundry.applications.handlebars.renderTemplate(TEMPLATES.resistanceSummary, {
         grenadeName,
         subtitle: `DV ${cfg.resist.dv} ${skillLabel(cfg.resist.skill)}`,
         rows
